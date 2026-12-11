@@ -1,0 +1,8 @@
+{
+  "name": "Night Drive Lyrics — Bleachers",
+  "description": "Interactive nocturnal GPS map lyric experience for Merry Christmas, Please Don't Call by Bleachers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
