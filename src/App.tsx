@@ -1,24 +1,58 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw } from 'lucide-react';
+import { Check, Download, Pause, Play, RotateCcw, Share2, X } from 'lucide-react';
+import introSnowyWindow from './assets/images/intro_snowy_window_1796998304450.jpg';
 import { SynthBackingEngine } from './audio/synthEngine';
-import { CityMapCanvas } from './components/CityMapCanvas';
 import { ReffStage } from './components/ReffStage';
-import { REFF_CUES, REFF_DURATION, ROUTE_POINTS, SONG_METADATA } from './data/songData';
+import {
+  REFF_CUES,
+  REFF_DURATION,
+  ROUTE_POINTS,
+  SONG_METADATA,
+} from './data/songData';
 import { clamp, computeReffSnapshot, formatTime } from './utils/navigationMath';
+import { UI_SCENE_WINDOWS } from './utils/uiLirikEngine';
 
 const TARGET_AUDIO_GAIN = 0.85;
-const OUTRO_FADE_SEC = 1.6;
+const OUTRO_FADE_SEC = 1.5;
+const MP4_URL = '/merry-christmas-please-dont-call.mp4';
+const MP4_FILENAME = 'Bleachers-Merry-Christmas-Please-Dont-Call-UI-Edit.mp4';
+
+declare global {
+  interface Window {
+    setTime?: (seconds: number) => void;
+    __setRenderTime?: (seconds: number) => void;
+  }
+}
 
 export default function App() {
-  const autostart = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  const { autostart, initialRenderMode, initialRenderTime } = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { autostart: false, initialRenderMode: false, initialRenderTime: 0 };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const renderFlag = params.get('render') === '1';
+    const rawT = params.get('t');
+    const parsedT =
+      rawT !== null ? clamp(Number(rawT) || 0, 0, REFF_DURATION) : 0;
+    return {
+      autostart: params.get('autostart') === '1',
+      initialRenderMode: renderFlag,
+      initialRenderTime: parsedT,
+    };
   }, []);
 
-  const [clipTime, setClipTime] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(autostart);
-  const [hasStarted, setHasStarted] = useState(autostart);
+  const [clipTime, setClipTime] = useState(initialRenderTime);
+  const [isPlaying, setIsPlaying] = useState(autostart && !initialRenderMode);
+  const [hasStarted, setHasStarted] = useState(autostart || initialRenderMode);
   const [mediaReady, setMediaReady] = useState(false);
+  const [downloadState, setDownloadState] = useState<
+    'idle' | 'fetching' | 'ready' | 'error'
+  >('idle');
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [mp4File, setMp4File] = useState<File | null>(null);
+  const [exportSheetOpen, setExportSheetOpen] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -27,13 +61,36 @@ export default function App() {
   const usingSynthFallbackRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number | null>(null);
-  const mediaAnchorRef = useRef<{ mediaTime: number; perfTime: number } | null>(null);
+  const mediaAnchorRef = useRef<{ mediaTime: number; perfTime: number } | null>(
+    null
+  );
   const outroScheduledRef = useRef(false);
-  const clipTimeRef = useRef(0);
+  const clipTimeRef = useRef(initialRenderTime);
   clipTimeRef.current = clipTime;
+
+  useEffect(() => {
+    const setRenderTime = (seconds: number) => {
+      setHasStarted(true);
+      setIsPlaying(false);
+      setClipTime(clamp(seconds, 0, REFF_DURATION));
+    };
+    window.setTime = setRenderTime;
+    window.__setRenderTime = setRenderTime;
+    return () => {
+      delete window.setTime;
+      delete window.__setRenderTime;
+    };
+  }, []);
 
   const snapshot = useMemo(
     () => computeReffSnapshot(REFF_CUES, ROUTE_POINTS, clipTime),
+    [clipTime]
+  );
+
+  const activeUiScene = useMemo(
+    () =>
+      UI_SCENE_WINDOWS.find((w) => clipTime >= w.start && clipTime <= w.end) ??
+      UI_SCENE_WINDOWS[0],
     [clipTime]
   );
 
@@ -43,7 +100,8 @@ export default function App() {
     if (typeof window === 'undefined') return null;
     const AudioCtx =
       window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
     if (!AudioCtx) return null;
 
     if (!audioCtxRef.current) {
@@ -79,6 +137,14 @@ export default function App() {
 
   useEffect(() => {
     return () => {
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+  }, [blobUrl]);
+
+  useEffect(() => {
+    return () => {
       if (synthRef.current) {
         synthRef.current.dispose();
         synthRef.current = null;
@@ -92,6 +158,7 @@ export default function App() {
 
   // Unified single-source MP3 master clock (0.00s .. 67.00s)
   useEffect(() => {
+    if (initialRenderMode) return;
     if (!isPlaying) {
       lastTickRef.current = null;
       mediaAnchorRef.current = null;
@@ -128,7 +195,10 @@ export default function App() {
           now
         );
         if (resumeAt < 0.08) {
-          gainRef.current.gain.linearRampToValueAtTime(TARGET_AUDIO_GAIN, now + 0.08);
+          gainRef.current.gain.linearRampToValueAtTime(
+            TARGET_AUDIO_GAIN,
+            now + 0.08
+          );
         }
       }
 
@@ -166,14 +236,21 @@ export default function App() {
           ) {
             mediaAnchorRef.current = { mediaTime: rawTime, perfTime: now };
           }
-          const subFrameOffset = clamp((now - mediaAnchorRef.current.perfTime) / 1000, 0, 0.018);
+          const subFrameOffset = clamp(
+            (now - mediaAnchorRef.current.perfTime) / 1000,
+            0,
+            0.018
+          );
           const syncedTime = clamp(
             mediaAnchorRef.current.mediaTime + subFrameOffset,
             0,
             REFF_DURATION + 0.02
           );
 
-          if (syncedTime >= REFF_DURATION - OUTRO_FADE_SEC && !outroScheduledRef.current) {
+          if (
+            syncedTime >= REFF_DURATION - OUTRO_FADE_SEC &&
+            !outroScheduledRef.current
+          ) {
             outroScheduledRef.current = true;
             if (ctx && gain) {
               const remainOutro = Math.max(0.05, REFF_DURATION - syncedTime);
@@ -221,7 +298,7 @@ export default function App() {
         rafRef.current = null;
       }
     };
-  }, [isPlaying, ensureAudioPipeline]);
+  }, [initialRenderMode, isPlaying, ensureAudioPipeline]);
 
   const handleSingleButtonClick = useCallback(() => {
     setHasStarted(true);
@@ -240,6 +317,113 @@ export default function App() {
     setIsPlaying((prev) => !prev);
   }, [isFinished, ensureAudioPipeline]);
 
+  const triggerBlobAnchorDownload = useCallback((url: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = MP4_FILENAME;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 250);
+  }, []);
+
+  const handleDownloadMp4 = useCallback(async () => {
+    if (downloadState === 'fetching') return;
+    if (blobUrl) {
+      setExportSheetOpen(true);
+      triggerBlobAnchorDownload(blobUrl);
+      return;
+    }
+
+    setDownloadState('fetching');
+    setDownloadProgress(0);
+    setDownloadError(null);
+
+    try {
+      const res = await fetch(MP4_URL, { credentials: 'same-origin' });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const ctype = res.headers.get('content-type') || '';
+      if (ctype.includes('text/html')) {
+        throw new Error('Server returned HTML instead of MP4');
+      }
+
+      const contentLen = Number(res.headers.get('content-length') || 0);
+      let blob: Blob;
+
+      if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            received += value.byteLength;
+            if (contentLen > 0) {
+              setDownloadProgress(
+                Math.min(99, Math.round((received / contentLen) * 100))
+              );
+            }
+          }
+        }
+        const totalBytes = chunks.reduce((acc, c) => acc + c.byteLength, 0);
+        const merged = new Uint8Array(totalBytes);
+        let offset = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        blob = new Blob([merged], { type: 'video/mp4' });
+      } else {
+        const buf = await res.arrayBuffer();
+        blob = new Blob([buf], { type: 'video/mp4' });
+      }
+
+      const nextUrl = URL.createObjectURL(blob);
+      const nextFile = new File([blob], MP4_FILENAME, { type: 'video/mp4' });
+      setBlobUrl(nextUrl);
+      setMp4File(nextFile);
+      setDownloadProgress(100);
+      setDownloadState('ready');
+      setExportSheetOpen(true);
+      triggerBlobAnchorDownload(nextUrl);
+    } catch (err) {
+      setDownloadState('error');
+      setDownloadError(
+        err instanceof Error ? err.message : 'Gagal menyiapkan file MP4'
+      );
+    }
+  }, [blobUrl, downloadState, triggerBlobAnchorDownload]);
+
+  const handleAndroidShareFile = useCallback(async () => {
+    if (!mp4File || typeof navigator === 'undefined' || !navigator.share) return;
+    try {
+      await navigator.share({
+        files: [mp4File],
+        title: SONG_METADATA.title,
+      });
+    } catch {
+      // User cancelled share sheet or browser rejected file share
+    }
+  }, [mp4File]);
+
+  const canShareFile = useMemo(() => {
+    if (!mp4File || typeof navigator === 'undefined') return false;
+    try {
+      return (
+        typeof navigator.share === 'function' &&
+        (typeof navigator.canShare !== 'function' ||
+          navigator.canShare({ files: [mp4File] }))
+      );
+    } catch {
+      return false;
+    }
+  }, [mp4File]);
+
   const buttonLabel = isPlaying
     ? 'Pause'
     : isFinished
@@ -248,11 +432,28 @@ export default function App() {
         ? 'Resume'
         : 'Play';
 
+  if (initialRenderMode) {
+    return (
+      <main
+        className="w-[1080px] h-[1080px] overflow-hidden bg-[#07080d]"
+        data-app-state="render"
+        data-active-scene={activeUiScene.id}
+        data-clip-time={clipTime.toFixed(3)}
+      >
+        <ReffStage snapshot={snapshot} isPlaying={false} renderMode />
+      </main>
+    );
+  }
+
   return (
     <main
-      className="relative w-screen h-screen overflow-hidden bg-[#07080d] select-none"
+      className="relative w-screen h-screen bg-[#07080d] flex flex-col items-center justify-center gap-5 px-4 py-5 overflow-hidden select-none"
+      style={{
+        background:
+          'radial-gradient(ellipse 68% 72% at 50% 48%, rgba(17, 21, 32, 0.72) 0%, #07080d 72%)',
+      }}
       data-app-state={isPlaying ? 'playing' : isFinished ? 'finished' : 'ready'}
-      data-active-scene={snapshot.sceneId}
+      data-active-scene={activeUiScene.id}
       data-audio-ready={mediaReady ? 'true' : 'false'}
       data-clip-time={clipTime.toFixed(2)}
     >
@@ -274,73 +475,155 @@ export default function App() {
         }}
       />
 
-      {/* Active Visual Stage */}
-      {hasStarted ? (
-        <ReffStage snapshot={snapshot} isPlaying={isPlaying} />
-      ) : (
-        /* Initial Frame: Editorial Composition Anchored Directly on Live 3D Night City Map */
-        <div className="relative w-full h-full">
-          <div className="absolute inset-0">
-            <CityMapCanvas
-              pose={snapshot.mapPose}
-              clipTime={0}
-              isPlaying={false}
+      {/* Centered 1:1 (1080x1080 Proportional) Square Stage */}
+      <div className="relative w-full max-w-[min(92vw,74vh)] sm:max-w-[min(78vh,680px)] aspect-square overflow-hidden rounded-[12px] bg-[#07080d] border border-[#232b3a]">
+        {hasStarted ? (
+          <ReffStage snapshot={snapshot} isPlaying={isPlaying} />
+        ) : (
+          <div className="relative w-full h-full">
+            <img
+              src={introSnowyWindow}
+              alt="Condensation on a winter window looking out toward a distant amber streetlamp"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 h-full w-full object-cover object-[68%_50%] scale-105"
+              style={{ filter: 'brightness(0.84) contrast(1.06) saturate(0.95)' }}
             />
+            <div
+              className="pointer-events-none absolute inset-0"
+              aria-hidden="true"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(7, 8, 13, 0.42) 0%, rgba(7, 8, 13, 0.24) 38%, rgba(7, 8, 13, 0.9) 82%, #07080d 100%)',
+              }}
+            />
+            <div className="pointer-events-none relative z-10 flex h-full flex-col justify-end p-8 sm:p-11">
+              <div className="animate__animated animate__fadeInUp ui-beat-pop border-b border-[#f4efe6]/15 pb-5">
+                <h1
+                  className="font-editorial text-[34px] sm:text-[44px] font-medium tracking-[-0.025em] text-[#f4efe6] leading-[1.08]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  {SONG_METADATA.title}
+                </h1>
+                <p className="mt-3 text-sm font-normal tracking-[0.01em] text-[#b7c2d4]/85 tabular-nums">
+                  {SONG_METADATA.artist} · {formatTime(REFF_DURATION)}
+                </p>
+              </div>
+            </div>
           </div>
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-[#07080d] via-[#0b0d14]/85 to-transparent"
-            aria-hidden="true"
-          />
-          <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-5xl flex-col justify-end px-6 pb-24 sm:px-8 sm:pb-12">
-            <div className="max-w-xl sm:pr-40">
-              <h1
-                className="font-editorial text-4xl sm:text-5xl font-medium tracking-[-0.02em] text-[#eef0f5] leading-[1.08]"
-                style={{ textWrap: 'balance' }}
+        )}
+      </div>
+
+      {/* Single Control Button + MP4 Download Action Below 1:1 Stage */}
+      <div className="flex items-center justify-center gap-4">
+        <button
+          type="button"
+          onClick={handleSingleButtonClick}
+          aria-label={buttonLabel}
+          className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-[background-color,border-color,transform] duration-150 active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#f4efe6] ${
+            !hasStarted
+              ? 'h-11 px-8 bg-[#f4efe6] hover:bg-[#e5dfd4] text-[#07080d] text-sm tracking-[-0.01em]'
+              : 'h-10 px-6 bg-[#111520] hover:bg-[#192030] text-[#f4efe6] text-sm border border-[#7b8ba5]/30'
+          }`}
+        >
+          {isPlaying ? (
+            <Pause className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          ) : isFinished ? (
+            <RotateCcw className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <Play className="w-4 h-4 fill-current shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          )}
+          <span className="whitespace-nowrap">{buttonLabel}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleDownloadMp4}
+          disabled={downloadState === 'fetching'}
+          className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#7b8ba5]/25 bg-[#0e121c] px-4 text-xs font-medium text-[#cbd5e1] hover:border-[#7b8ba5]/50 hover:text-[#f4efe6] transition-colors cursor-pointer disabled:opacity-75"
+        >
+          {downloadState === 'ready' ? (
+            <Check className="w-3.5 h-3.5 shrink-0 text-[#34d399]" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Download className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          )}
+          <span className="tabular-nums">
+            {downloadState === 'fetching'
+              ? `Menyiapkan ${downloadProgress}%`
+              : downloadState === 'ready'
+                ? 'Simpan MP4'
+                : 'Download MP4'}
+          </span>
+        </button>
+      </div>
+
+      {downloadError && (
+        <p className="text-xs text-[#fca5a5]" role="alert">
+          {downloadError}
+        </p>
+      )}
+
+      {/* Android-Friendly Video Preview & Save / Share Sheet */}
+      {exportSheetOpen && blobUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#07080d]/90 px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unduh Video MP4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-[#232b3a] bg-[#0d111a] p-5 text-[#f4efe6] animate__animated animate__zoomIn ui-modal-pop">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold tracking-[-0.01em] text-white">
+                  Unduh Video MP4
+                </h3>
+                <p className="mt-0.5 text-xs text-[#94a3b8]">
+                  Simpan file langsung ke perangkat atau bagikan lewat menu di bawah.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportSheetOpen(false)}
+                aria-label="Tutup"
+                className="rounded-md p-1.5 text-[#94a3b8] hover:bg-white/10 hover:text-white cursor-pointer"
               >
-                {SONG_METADATA.title}
-              </h1>
-              <p className="mt-3 text-sm font-normal text-[#a3a9b8] tabular-nums">
-                {SONG_METADATA.artist} · {formatTime(REFF_DURATION)}
-              </p>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 overflow-hidden rounded-lg border border-[#232b3a] bg-black aspect-square">
+              <video
+                src={blobUrl}
+                controls
+                playsInline
+                preload="metadata"
+                className="h-full w-full object-contain"
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <a
+                href={blobUrl}
+                download={MP4_FILENAME}
+                className="inline-flex flex-1 min-w-[140px] h-10 items-center justify-center gap-1.5 rounded-md bg-[#f4efe6] px-4 text-xs font-semibold text-[#07080d] hover:bg-[#e5dfd4] transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>Simpan MP4</span>
+              </a>
+
+              {canShareFile && (
+                <button
+                  type="button"
+                  onClick={handleAndroidShareFile}
+                  className="inline-flex flex-1 min-w-[140px] h-10 items-center justify-center gap-1.5 rounded-md border border-[#334155] bg-[#161e2e] px-4 text-xs font-semibold text-[#e2e8f0] hover:bg-[#1e293b] transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Bagikan / Simpan ke HP</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
-
-      {/* Strictly ONE Interactive Play / Pause / Replay Button */}
-      <div
-        className={`pointer-events-none fixed inset-x-0 z-30 ${
-          !hasStarted ? 'bottom-8 sm:bottom-12' : 'bottom-6'
-        }`}
-      >
-        <div
-          className={`mx-auto flex ${
-            !hasStarted
-              ? 'max-w-5xl justify-start px-6 sm:justify-end sm:px-8'
-              : 'justify-center'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={handleSingleButtonClick}
-            aria-label={buttonLabel}
-            className={`pointer-events-auto inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,transform] duration-150 active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#eef0f5] ${
-              !hasStarted
-                ? 'h-12 px-6 bg-[#eef0f5] hover:bg-[#dce0ea] text-[#07080d] text-sm sm:text-base'
-                : 'h-9 px-4 bg-[#11141c] hover:bg-[#1a1e28] text-[#eef0f5] text-sm border border-[#eef0f5]/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-            }`}
-          >
-            {isPlaying ? (
-              <Pause className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            ) : isFinished ? (
-              <RotateCcw className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            ) : (
-              <Play className="w-4 h-4 fill-current shrink-0" strokeWidth={1.5} aria-hidden="true" />
-            )}
-            <span className="whitespace-nowrap">{buttonLabel}</span>
-          </button>
-        </div>
-      </div>
     </main>
   );
 }

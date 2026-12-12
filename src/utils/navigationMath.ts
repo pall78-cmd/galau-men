@@ -233,12 +233,13 @@ export function typedTextFromWords(
 }
 
 export function computeStreetlightIntensity(clipTime: number): number {
-  // Deterministic flicker window locked to "of a streetlight" (6.55s..7.55s)
-  if (clipTime >= 6.55 && clipTime <= 7.55) {
-    const flickerWave = Math.sin((clipTime - 6.55) * 32) * Math.cos((clipTime - 6.55) * 19);
-    return flickerWave < -0.15 ? 0.28 : 0.94;
+  // Deterministic 1/4-beat flicker bursts (60/112.3/4 = 0.133s) locked to "of a streetlight" (8.15s..9.65s)
+  if (clipTime >= 8.15 && clipTime <= 9.65) {
+    const quarterBeatPhase = ((clipTime - 8.15) / (60 / 112.3)) * 4;
+    const wave = Math.sin(quarterBeatPhase * Math.PI * 1.5);
+    return wave < -0.1 ? 0.35 : 1.0;
   }
-  return 0.78;
+  return 0.84;
 }
 
 export function computeSceneCamera3D(
@@ -249,101 +250,173 @@ export function computeSceneCamera3D(
   switch (sceneId) {
     case 'intro':
       return {
-        rotateX: lerp(5, 1, e),
-        rotateY: lerp(-4, 2, e),
-        rotateZ: lerp(-0.5, 0.2, e),
-        scale: lerp(0.97, 1.02, e),
+        rotateX: lerp(3, 0, e),
+        rotateY: lerp(-2, 1, e),
+        rotateZ: lerp(-0.4, 0.2, e),
+        scale: lerp(0.98, 1.02, e),
         translateX: 0,
-        translateY: lerp(8, 0, e),
+        translateY: lerp(4, 0, e),
       };
     case 'tempo':
       return {
-        rotateX: lerp(7, 0, e),
-        rotateY: lerp(6, -4, e),
-        rotateZ: lerp(0.8, -0.5, e),
-        scale: lerp(0.96, 1.04, e),
+        rotateX: lerp(4, 0, e),
+        rotateY: lerp(4, -3, e),
+        rotateZ: lerp(0.6, -0.4, e),
+        scale: lerp(0.97, 1.02, e),
         translateX: 0,
-        translateY: lerp(10, -4, e),
+        translateY: lerp(6, -2, e),
       };
     case 'cinema':
       return {
-        rotateX: lerp(6, 0, e),
-        rotateY: lerp(-8, 6, e),
-        rotateZ: lerp(-1.2, 0.8, e),
-        scale: lerp(0.95, 1.06, e),
+        rotateX: lerp(4, 0, e),
+        rotateY: lerp(-5, 4, e),
+        rotateZ: lerp(-0.8, 0.5, e),
+        scale: lerp(0.97, 1.03, e),
         translateX: 0,
-        translateY: lerp(12, -8, e),
+        translateY: lerp(6, -4, e),
       };
-    case 'ios':
+    case 'moment':
       return {
-        rotateX: lerp(16, 4, e),
-        rotateY: lerp(-16, 10, e),
-        rotateZ: lerp(-2.6, 1.6, e),
-        scale: lerp(0.92, 1.05, e),
-        translateX: lerp(8, -8, e),
-        translateY: lerp(14, -10, e),
+        rotateX: lerp(5, 1, e),
+        rotateY: lerp(5, -4, e),
+        rotateZ: lerp(0.8, -0.6, e),
+        scale: lerp(0.98, 1.03, e),
+        translateX: lerp(-4, 4, e),
+        translateY: lerp(4, -4, e),
       };
-    case 'search':
+    case 'calm':
       return {
-        rotateX: lerp(14, 3, e),
-        rotateY: lerp(14, -10, e),
-        rotateZ: lerp(2.2, -1.4, e),
-        scale: lerp(0.93, 1.05, e),
-        translateX: lerp(-8, 8, e),
-        translateY: lerp(12, -12, e),
+        rotateX: lerp(3, 0, e),
+        rotateY: lerp(-3, 2, e),
+        rotateZ: lerp(-0.5, 0.2, e),
+        scale: lerp(0.98, 1.01, e),
+        translateX: lerp(3, -3, e),
+        translateY: lerp(4, -2, e),
       };
-    case 'calllog':
+    case 'empty':
       return {
-        rotateX: lerp(12, 2, e),
-        rotateY: lerp(-14, 9, e),
-        rotateZ: lerp(-1.8, 1.1, e),
-        scale: lerp(0.94, 1.04, e),
-        translateX: lerp(10, -8, e),
-        translateY: lerp(10, -8, e),
+        rotateX: lerp(5, 1, e),
+        rotateY: lerp(4, -3, e),
+        rotateZ: lerp(-0.6, 0.4, e),
+        scale: lerp(1.0, 0.96, e),
+        translateX: 0,
+        translateY: lerp(4, -4, e),
+      };
+    case 'fracture':
+      return {
+        rotateX: lerp(6, 0, e),
+        rotateY: lerp(-5, 3, e),
+        rotateZ: lerp(-1.2, 0.4, e),
+        scale: lerp(0.97, 1.04, e),
+        translateX: 0,
+        translateY: lerp(4, -2, e),
+      };
+    case 'halo':
+      return {
+        rotateX: lerp(5, 1, e),
+        rotateY: lerp(6, -4, e),
+        rotateZ: lerp(-1.0, 0.8, e),
+        scale: lerp(0.97, 1.03, e),
+        translateX: lerp(-4, 4, e),
+        translateY: lerp(6, -4, e),
+      };
+    case 'echo':
+      return {
+        rotateX: lerp(4, 0, e),
+        rotateY: lerp(-6, 5, e),
+        rotateZ: lerp(0.8, -0.8, e),
+        scale: lerp(0.98, 1.03, e),
+        translateX: lerp(4, -4, e),
+        translateY: lerp(4, -4, e),
+      };
+    case 'whisper':
+      return {
+        rotateX: lerp(6, 2, e),
+        rotateY: lerp(-6, 5, e),
+        rotateZ: lerp(-1.0, 0.6, e),
+        scale: lerp(0.97, 1.03, e),
+        translateX: lerp(6, -4, e),
+        translateY: lerp(4, -4, e),
+      };
+    case 'tangents':
+      return {
+        rotateX: lerp(5, 1, e),
+        rotateY: lerp(6, -5, e),
+        rotateZ: lerp(0.8, -0.6, e),
+        scale: lerp(0.98, 1.03, e),
+        translateX: lerp(-5, 5, e),
+        translateY: lerp(4, -4, e),
       };
     case 'ember':
       return {
-        rotateX: lerp(8, 0, e),
-        rotateY: lerp(5, -4, e),
-        rotateZ: lerp(0.9, -0.4, e),
-        scale: lerp(0.96, 1.08, e),
+        rotateX: lerp(6, 0, e),
+        rotateY: lerp(4, -3, e),
+        rotateZ: lerp(0.8, -0.4, e),
+        scale: lerp(0.97, 1.05, e),
         translateX: 0,
-        translateY: lerp(12, -6, e),
+        translateY: lerp(8, -4, e),
+      };
+    case 'ash':
+      return {
+        rotateX: lerp(4, 1, e),
+        rotateY: lerp(-4, 3, e),
+        rotateZ: lerp(-0.6, 0.4, e),
+        scale: lerp(1.02, 0.98, e),
+        translateX: 0,
+        translateY: lerp(-4, 6, e),
+      };
+    case 'corridor':
+      return {
+        rotateX: lerp(7, 1, e),
+        rotateY: lerp(-6, 5, e),
+        rotateZ: lerp(-1.2, 0.8, e),
+        scale: lerp(0.96, 1.04, e),
+        translateX: lerp(5, -5, e),
+        translateY: lerp(6, -6, e),
       };
     case 'spline':
       return {
-        rotateX: lerp(16, 5, e),
-        rotateY: lerp(-12, 10, e),
-        rotateZ: lerp(-2.0, 1.2, e),
-        scale: lerp(0.94, 1.04, e),
-        translateX: lerp(8, -6, e),
-        translateY: lerp(-10, 8, e),
+        rotateX: lerp(7, 2, e),
+        rotateY: lerp(-6, 5, e),
+        rotateZ: lerp(-1.0, 0.6, e),
+        scale: lerp(0.97, 1.03, e),
+        translateX: lerp(4, -4, e),
+        translateY: lerp(-5, 4, e),
       };
-    case 'notes':
+    case 'folio':
       return {
-        rotateX: lerp(15, 3, e),
-        rotateY: lerp(11, -8, e),
-        rotateZ: lerp(-2.2, 1.4, e),
-        scale: lerp(0.93, 1.05, e),
-        translateX: lerp(-8, 8, e),
-        translateY: lerp(14, -8, e),
+        rotateX: lerp(6, 2, e),
+        rotateY: lerp(5, -4, e),
+        rotateZ: lerp(-1.0, 0.6, e),
+        scale: lerp(0.97, 1.03, e),
+        translateX: lerp(-4, 4, e),
+        translateY: lerp(6, -4, e),
       };
-    case 'spotlight':
+    case 'bridge':
       return {
-        rotateX: lerp(9, 0, e),
-        rotateY: lerp(-6, 4, e),
-        rotateZ: lerp(-1.2, 0.5, e),
-        scale: lerp(0.95, 1.1, e),
+        rotateX: lerp(5, 1, e),
+        rotateY: lerp(-5, 4, e),
+        rotateZ: lerp(0.6, -0.4, e),
+        scale: lerp(0.98, 1.03, e),
         translateX: 0,
-        translateY: lerp(10, -6, e),
+        translateY: lerp(5, -3, e),
+      };
+    case 'finale':
+      return {
+        rotateX: lerp(5, 0, e),
+        rotateY: lerp(-4, 2, e),
+        rotateZ: lerp(-0.6, 0.2, e),
+        scale: lerp(0.98, 1.04, e),
+        translateX: 0,
+        translateY: lerp(6, -2, e),
       };
     case 'maps':
     default:
       return {
-        rotateX: lerp(4, 0, e),
-        rotateY: lerp(3, 0, e),
+        rotateX: lerp(3, 0, e),
+        rotateY: lerp(2, 0, e),
         rotateZ: 0,
-        scale: lerp(0.98, 1.03, e),
+        scale: lerp(0.99, 1.02, e),
         translateX: 0,
         translateY: 0,
       };

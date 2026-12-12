@@ -1,9 +1,20 @@
 @import "tailwindcss";
+@import "animate.css";
 
 @theme {
   --font-serif: "Fraunces", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bpm: 112.3;
+  --beat: calc(60s / var(--bpm));
+  --bar: calc(var(--beat) * 4);
+  --unslop-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-duration: calc(var(--beat) * 0.6);
+  --animate-delay: 0s;
+  --animate-repeat: 1;
 }
 
 @layer base {
@@ -15,7 +26,7 @@
     margin: 0;
     padding: 0;
     background-color: #07080d;
-    color: #eef0f5;
+    color: #f4efe6;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
@@ -26,90 +37,41 @@
   font-family: var(--font-serif);
 }
 
-:root {
-  --unslop-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-duration: 240ms;
-  --animate-delay: 0s;
-  --animate-repeat: 1;
+.font-code {
+  font-family: var(--font-mono);
 }
 
-/* =========================================================
-   HyperFrames-Aligned Deterministic 3D Camera Rig
-   (Zero CSS transition lag on 60fps audio-locked transforms)
-   ========================================================= */
-.stage-3d-viewport {
-  perspective: 1150px;
-  perspective-origin: 50% 50%;
+.stage-1080-layer {
+  width: 1080px;
+  height: 1080px;
+  transform-origin: center center;
+  will-change: transform, opacity, filter;
 }
 
-.stage-3d-camera {
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-/* =========================================================
-   3D Night-Mode Maps Chase Camera Rig (Finale)
-   ========================================================= */
-.city-3d-viewport {
-  perspective: 860px;
-  perspective-origin: 50% 60%;
-  overflow: hidden;
-}
-
-.city-3d-tilt {
-  position: absolute;
-  left: 50%;
-  top: 60%;
-  width: 0;
-  height: 0;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-.city-3d-world {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 2400px;
-  height: 1800px;
-  transform-origin: 0 0;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-/* =========================================================
-   Animate.css Custom Property Overrides & Pause Lock
-   ========================================================= */
-.animate__animated.animate-scene-enter {
-  --animate-duration: 240ms;
+.animate__animated.ui-beat-pop {
+  --animate-duration: calc(var(--beat) * 0.55);
   animation-timing-function: var(--unslop-ease);
-  animation-fill-mode: both;
 }
 
-@keyframes irisReveal {
-  from {
-    opacity: 0;
-    transform: scale(1.035);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.animate__animated.ui-beat-heart {
+  --animate-duration: calc(var(--beat) * 0.9);
 }
 
-.animate-iris-reveal {
-  animation: irisReveal 320ms var(--unslop-ease) both;
+.animate__animated.ui-modal-pop {
+  --animate-duration: 0.24s;
+  animation-timing-function: var(--unslop-ease);
 }
 
-/* Freeze all CSS entrance animations cleanly when playback is paused */
 [data-playing="false"] .animate__animated,
-[data-playing="false"] .animate-iris-reveal {
-  animation-play-state: paused !important;
+[data-render-mode="true"] *,
+[data-render-mode="true"] *::before,
+[data-render-mode="true"] *::after {
+  animation: none !important;
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate__animated,
-  .animate-iris-reveal {
+  .animate__animated {
     animation: none !important;
   }
 }

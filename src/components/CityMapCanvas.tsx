@@ -15,16 +15,16 @@ interface CityMapCanvasProps {
 const GRID_SIZE = 160;
 
 const STREET_LABELS = [
-  { text: 'Final Call Rd', x: 700, y: 1010 },
-  { text: 'Silent Line Ave', x: 920, y: 862 },
-  { text: 'Haunted Home Blvd', x: 1020, y: 740 },
-  { text: 'Silent Line Point', x: 1355, y: 545 },
+  { text: 'Final Call Rd', x: 694, y: 1025 },
+  { text: 'Silent Line Ave', x: 920, y: 854 },
+  { text: 'Haunted Home Blvd', x: 880, y: 740 },
+  { text: 'Silent Line Point', x: 1418, y: 528 },
 ];
 
 export function CityMapCanvas({
   pose,
-  clipTime,
-  isPlaying,
+  clipTime: _clipTime,
+  isPlaying: _isPlaying,
 }: CityMapCanvasProps) {
   const fullRoutePath = useMemo(() => buildFullRoutePath(ROUTE_POINTS), []);
   const completedRoutePath = useMemo(
@@ -33,21 +33,22 @@ export function CityMapCanvas({
   );
 
   const cameraAngle = pose.cameraHeadingDeg;
-  const tiltTransform = 'rotateX(55deg) scale(1.28)';
+  // Constrained strictly within the 8-degree maximum 3D rotation budget
+  const tiltTransform = 'rotateX(8deg) scale(1.12)';
   const worldTransform = `rotateZ(${(-cameraAngle).toFixed(2)}deg) translate3d(${(-pose.x).toFixed(1)}px, ${(-pose.y).toFixed(1)}px, 0px)`;
 
   const dest = ROUTE_POINTS[ROUTE_POINTS.length - 1];
 
   return (
     <div
-      className="relative w-full h-full bg-[#0b0d14] city-3d-viewport select-none"
+      className="relative w-full h-full bg-[#07080d] city-3d-viewport select-none"
       data-testid="city-map-viewport"
       data-camera-heading={cameraAngle.toFixed(1)}
     >
       <div
         className="city-3d-tilt"
         style={{
-          top: '60%',
+          top: '58%',
           transform: tiltTransform,
         }}
       >
@@ -62,7 +63,7 @@ export function CityMapCanvas({
             height="1800"
             viewBox="0 0 2400 1800"
             className="block overflow-visible"
-            aria-label="3D night-mode maps finale"
+            aria-label="Minimal night street horizon map"
           >
             <defs>
               <pattern
@@ -71,13 +72,13 @@ export function CityMapCanvas({
                 height={GRID_SIZE}
                 patternUnits="userSpaceOnUse"
               >
-                <rect width={GRID_SIZE} height={GRID_SIZE} fill="#0e111a" />
-                <rect x="18" y="18" width="124" height="124" rx="4" fill="#131722" />
+                <rect width={GRID_SIZE} height={GRID_SIZE} fill="#07080d" />
+                <rect x="18" y="18" width="124" height="124" rx="4" fill="#111520" />
                 <path
                   d={`M ${GRID_SIZE} 0 L 0 0 0 ${GRID_SIZE}`}
                   fill="none"
-                  stroke="#1c2231"
-                  strokeWidth="11"
+                  stroke="#181f2f"
+                  strokeWidth="10"
                 />
               </pattern>
             </defs>
@@ -90,19 +91,19 @@ export function CityMapCanvas({
               fill="url(#night-city-grid)"
             />
 
-            {/* Parks & River */}
-            <rect x="810" y="690" width="210" height="140" rx="10" fill="#12211d" />
-            <circle cx="1380" cy="600" r="108" fill="#12211d" />
+            {/* Silent Blocks & River */}
+            <rect x="810" y="690" width="210" height="140" rx="8" fill="#111520" />
+            <circle cx="1380" cy="600" r="108" fill="#111520" />
             <path
               d="M 1220 -1200 C 1200 180, 1255 620, 1215 920 C 1185 1180, 1245 1480, 1230 2800"
               fill="none"
-              stroke="#0d1726"
-              strokeWidth="88"
+              stroke="#0c101a"
+              strokeWidth="86"
               strokeLinecap="round"
             />
 
             {/* Arterial Roads */}
-            <g stroke="#22293a" strokeWidth="18" strokeLinecap="round" strokeLinejoin="round">
+            <g stroke="#1b2334" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round">
               <path d="M 760 120 L 760 1520" fill="none" />
               <path d="M 120 880 L 2280 880" fill="none" />
               <path d="M 120 600 L 2280 600" fill="none" />
@@ -110,22 +111,23 @@ export function CityMapCanvas({
             </g>
 
             {/* River Bridge */}
-            <rect x="1165" y="585" width="110" height="30" rx="4" fill="#2c3548" />
+            <rect x="1165" y="585" width="110" height="30" rx="4" fill="#252f44" />
 
             {/* Route Line */}
             <path
               d={fullRoutePath}
               fill="none"
-              stroke="#1e3a6d"
-              strokeWidth="18"
+              stroke="#1f293d"
+              strokeWidth="16"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
             <path
               d={fullRoutePath}
               fill="none"
-              stroke="#2d5aa8"
-              strokeWidth="10"
+              stroke="#7b8ba5"
+              strokeOpacity="0.4"
+              strokeWidth="6"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -134,23 +136,23 @@ export function CityMapCanvas({
             <path
               d={completedRoutePath}
               fill="none"
-              stroke="#1d4ed8"
-              strokeWidth="18"
+              stroke="#7b8ba5"
+              strokeWidth="10"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
             <path
               d={completedRoutePath}
               fill="none"
-              stroke="#60a5fa"
-              strokeWidth="10"
+              stroke="#d95d39"
+              strokeWidth="4"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
 
             {/* Counter-rotated Readable Street Labels */}
             <g
-              fill="#a3a9b8"
+              fill="#7b8ba5"
               fontSize="13"
               fontWeight="500"
               style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
@@ -161,7 +163,7 @@ export function CityMapCanvas({
                   x={lbl.x}
                   y={lbl.y}
                   textAnchor="middle"
-                  stroke="#0e111a"
+                  stroke="#07080d"
                   strokeWidth="4"
                   paintOrder="stroke"
                   transform={`rotate(${cameraAngle} ${lbl.x} ${lbl.y})`}
@@ -171,27 +173,24 @@ export function CityMapCanvas({
               ))}
             </g>
 
-            {/* Destination Pin */}
+            {/* Destination Point of Light */}
             <g transform={`translate(${dest.x}, ${dest.y}) rotate(${cameraAngle})`}>
-              <ellipse cx="0" cy="2" rx="11" ry="4" fill="#000" opacity="0.4" />
-              <path
-                d="M 0 0 C -13 -16 -18 -26 -18 -36 A 18 18 0 1 1 18 -36 C 18 -26 13 -16 0 0 Z"
-                fill="#e11d48"
-              />
-              <circle cx="0" cy="-36" r="7" fill="#6b0f24" />
+              <circle cx="0" cy="-16" r="18" fill="#d95d39" fillOpacity="0.2" />
+              <circle cx="0" cy="-16" r="6" fill="#d95d39" />
+              <circle cx="0" cy="-16" r="2.5" fill="#f4efe6" />
             </g>
 
-            {/* Navigation Cursor */}
+            {/* Solitary Traveler Marker */}
             <g transform={`translate(${pose.x}, ${pose.y})`}>
-              <circle r="24" fill="#3b82f6" fillOpacity="0.16" />
+              <circle r="22" fill="#7b8ba5" fillOpacity="0.16" />
               <g transform={`rotate(${pose.headingDeg})`}>
                 <path
-                  d="M 0 0 L -20 -44 A 46 46 0 0 1 20 -44 Z"
-                  fill="#3b82f6"
+                  d="M 0 0 L -16 -38 A 40 40 0 0 1 16 -38 Z"
+                  fill="#7b8ba5"
                   fillOpacity="0.18"
                 />
-                <circle r="12" fill="#eef0f5" />
-                <circle r="8" fill="#2563eb" />
+                <circle r="10" fill="#f4efe6" />
+                <circle r="5.5" fill="#d95d39" />
               </g>
             </g>
           </svg>
@@ -200,7 +199,7 @@ export function CityMapCanvas({
 
       {/* Horizon Atmospheric Fade */}
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#0b0d14] via-[#0b0d14]/80 to-transparent z-10"
+        className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#07080d] via-[#07080d]/85 to-transparent z-10"
         aria-hidden="true"
       />
     </div>
